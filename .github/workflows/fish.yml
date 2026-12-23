@@ -1,0 +1,65 @@
+name: Yserver fisher
+
+# Cada 10 min, un intento en un AD rotando (AD-1, AD-2, AD-3, AD-1...).
+# Así cada AD se prueba cada ~30 min, igual que el pescador de rex,
+# pero sin necesitar ninguna PC encendida: corre aunque rex duerma.
+# Cada corrida dura ~1 min. En repo PUBLICO los minutos son gratis e
+# ilimitados; en repo PRIVADO con cron cada 10 min se pasa de los 2000
+# min/mes gratis, así que en privado hay que poner '*/15 * * * *'
+# (cada AD cada ~45 min) o pagar minutos.
+# NO correr este workflow a la vez que el pescador de rex: dos
+# pescadores con la misma cuenta = Too Many Requests de Oracle.
+# Al mudar, primero parar el de rex.
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: yserver-fisher
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  fish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache pip (OCI CLI)
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: pip-oci-cli-v1
+
+      - name: Instalar OCI CLI y jq
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq jq
+          pip install -q --user oci-cli
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Configurar OCI y llave SSH
+        run: |
+          mkdir -p ~/.oci
+          printf '%s' "${{ secrets.OCI_PRIVATE_KEY }}" > ~/.oci/oci_api_key.pem
+          chmod 600 ~/.oci/oci_api_key.pem
+          cat > ~/.oci/config <<'EOF'
+          [DEFAULT]
+          tenancy=${{ secrets.OCI_TENANCY }}
+          user=${{ secrets.OCI_USER }}
+          fingerprint=${{ secrets.OCI_FINGERPRINT }}
+          key_file=~/.oci/oci_api_key.pem
+          region=us-ashburn-1
+          EOF
+          chmod 600 ~/.oci/config
+          printf '%s' "${{ secrets.Yserver_SSH_PUB }}" > ~/yserver-actions.pub
+          chmod 600 ~/yserver-actions.pub
+
+      - name: Pescar (un intento)
+        env:
+          SSH_PUB_FILE: /home/runner/yserver-actions.pub
+        run: bash fish-once.sh
