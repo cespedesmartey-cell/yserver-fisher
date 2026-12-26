@@ -1,19 +1,19 @@
 name: Yserver fisher
 
-# Cada 10 min, un intento en un AD rotando (AD-1, AD-2, AD-3, AD-1...).
-# Así cada AD se prueba cada ~30 min, igual que el pescador de rex,
-# pero sin necesitar ninguna PC encendida: corre aunque rex duerma.
-# Cada corrida dura ~1 min. En repo PUBLICO los minutos son gratis e
-# ilimitados; en repo PRIVADO con cron cada 10 min se pasa de los 2000
-# min/mes gratis, así que en privado hay que poner '*/15 * * * *'
-# (cada AD cada ~45 min) o pagar minutos.
+# Cambio 2026-12-26: GitHub botaba casi todos los schedules (16
+# corridas en ~3.5 días con cron cada 10 min), así que cada corrida
+# que sí arranca pesca durante ~5 h 40 min: ciclos de los 3 AD cada
+# ~10 min dentro de la misma corrida (ver fish-once.sh). El cron
+# sigue cada 10 min (minutos corridos, lejos del inicio de hora,
+# que es cuando más schedules se pierden) para que siempre haya una
+# corrida en cola lista para arrancar cuando la actual termine.
+# En repo PUBLICO los minutos de Actions son gratis e ilimitados.
 # NO correr este workflow a la vez que el pescador de rex: dos
 # pescadores con la misma cuenta = Too Many Requests de Oracle.
-# Al mudar, primero parar el de rex.
 
 on:
   schedule:
-    - cron: '*/10 * * * *'
+    - cron: '3,13,23,33,43,53 * * * *'
   workflow_dispatch:
 
 concurrency:
@@ -26,7 +26,7 @@ permissions:
 jobs:
   fish:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 355
     steps:
       - uses: actions/checkout@v4
 
@@ -59,7 +59,7 @@ jobs:
           printf '%s' "${{ secrets.Yserver_SSH_PUB }}" > ~/yserver-actions.pub
           chmod 600 ~/yserver-actions.pub
 
-      - name: Pescar (un intento)
+      - name: Pescar (ciclos de 3 AD por ~5 h 40 min)
         env:
           SSH_PUB_FILE: /home/runner/yserver-actions.pub
         run: bash fish-once.sh
